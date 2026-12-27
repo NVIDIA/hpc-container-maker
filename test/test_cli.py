@@ -37,3 +37,18 @@ class Test_cli(unittest.TestCase):
         self.assertEqual(args.userarg['a'], 'b')
         self.assertEqual(args.userarg['c'], 'd')
         self.assertEqual(args.userarg['e'], '"f f f"')
+
+    def test_argparse_userarg_value_with_equals(self):
+        """Only the first '=' separates the key from the value"""
+        parser = argparse.ArgumentParser()
+        parser.add_argument('--userarg', action=KeyValue, nargs='+')
+        args = parser.parse_args(['--userarg', 'opts=-DFOO=ON -DBAR=OFF'])
+        self.assertEqual(args.userarg, {'opts': '-DFOO=ON -DBAR=OFF'})
+
+    def test_argparse_userarg_repeated(self):
+        """Repeated options are combined, and the last value wins"""
+        parser = argparse.ArgumentParser()
+        parser.add_argument('--userarg', action=KeyValue, nargs='+')
+        args = parser.parse_args(['--userarg', 'a=b', 'c=d',
+                                  '--userarg', 'c=e', 'f=g'])
+        self.assertEqual(args.userarg, {'a': 'b', 'c': 'e', 'f': 'g'})
