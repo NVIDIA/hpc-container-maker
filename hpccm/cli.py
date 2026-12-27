@@ -32,9 +32,11 @@ class KeyValue(argparse.Action): # pylint: disable=too-few-public-methods
 
     def __call__(self, parser, namespace, values, option_string=None):
         """Process key value pair arguments"""
-        d = {}
+        # Keep the pairs from any earlier use of the option
+        d = dict(getattr(namespace, self.dest) or {})
         for kv in values:
-            key, value = kv.split('=')
+            # The value may itself contain '='
+            key, value = kv.split('=', 1)
             d[key] = value
         setattr(namespace, self.dest, d)
 
