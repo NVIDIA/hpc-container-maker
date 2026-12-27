@@ -315,6 +315,25 @@ r'''%setup
 ''')
 
     @singularity37
+    def test_tmp_source_list_fallback(self):
+        """List of files copied to /tmp directories using %setup fallback"""
+        c = copy(src=['a', 'b', 'c'], dest='/tmp')
+        self.assertEqual(str(c),
+r'''%setup
+    mkdir -p ${SINGULARITY_ROOTFS}/tmp
+    cp -a a b c ${SINGULARITY_ROOTFS}/tmp/
+%files
+''')
+
+        c = copy(src=['a', 'b'], dest='/var/tmp/foo')
+        self.assertEqual(str(c),
+r'''%setup
+    mkdir -p ${SINGULARITY_ROOTFS}/var/tmp/foo
+    cp -a a b ${SINGULARITY_ROOTFS}/var/tmp/foo/
+%files
+''')
+
+    @singularity37
     def test_tmp_multiple_nested_files_fallback(self):
         """Multiple files copied to nested /tmp destinations using %setup fallback"""
         c = copy(files={'bar': '/tmp/foo1/foo3', 'foo': '/tmp/foo1/foo2'})

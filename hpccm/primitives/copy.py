@@ -269,6 +269,13 @@ class copy(object):
 
                 # 2) /tmp or /var/tmp fallback
                 if needs_tmp_fallback:
+                    if isinstance(src, list):
+                        # When multiple files are to be copied to the
+                        # same destination, assume the destination is
+                        # a directory
+                        src = ' '.join(src)
+                        dest = posixpath.join(dest, '')
+
                     parent = posixpath.dirname(dest)
                     if parent not in created_dirs:
                         pre.append('    mkdir -p ${{SINGULARITY_ROOTFS}}{0}'.format(parent))
