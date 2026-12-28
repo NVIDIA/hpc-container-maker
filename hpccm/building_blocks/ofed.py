@@ -47,7 +47,8 @@ class ofed(bb_base):
     `dapl2-utils`, `ibutils`, `ibverbs-providers`, `ibverbs-utils`,
     `infiniband-diags`, `libdapl2`, `libdapl-dev`, `libibmad5`,
     `libibmad-dev`, `libibverbs1`, `libibverbs-dev`, `librdmacm1`,
-    `librdmacm-dev`, and `rdmacm-utils`.
+    `librdmacm-dev`, and `rdmacm-utils`.  On Ubuntu 24.04 and later,
+    the RDMA connection manager library is packaged as `librdmacm1t64`.
 
     For RHEL-based 7.x distributions, the following packages are
     installed: `dapl`, `dapl-devel`, `ibutils`, `libibcm`, `libibmad`,
@@ -116,13 +117,15 @@ class ofed(bb_base):
                 else:
                     self.__extra_opts = ['-t bionic']
 
+                rdmacm = ('librdmacm1t64' if hpccm.config.g_linux_version >= Version('24.0')
+                          else 'librdmacm1')
                 self.__ospackages= ['dapl2-utils', 'ibutils',
                                     'ibverbs-providers', 'ibverbs-utils',
                                     'infiniband-diags',
                                     'libdapl2', 'libdapl-dev',
                                     'libibmad5', 'libibmad-dev',
                                     'libibverbs1', 'libibverbs-dev',
-                                    'librdmacm1', 'librdmacm-dev',
+                                    rdmacm, 'librdmacm-dev',
                                     'rdmacm-utils']
             else:
                 # Give priority to packages from the Ubuntu repositories over
