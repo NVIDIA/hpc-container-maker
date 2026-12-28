@@ -162,7 +162,7 @@ RUN apt-get update -y && \
         libibverbs-dev \
         libibverbs1 \
         librdmacm-dev \
-        librdmacm1 \
+        librdmacm1t64 \
         rdmacm-utils && \
     rm -rf /var/lib/apt/lists/*''')
 
@@ -188,7 +188,7 @@ RUN apt-get update -y && \
         libibverbs-dev \
         libibverbs1 \
         librdmacm-dev \
-        librdmacm1 \
+        librdmacm1t64 \
         rdmacm-utils && \
     rm -rf /var/lib/apt/lists/*''')
 
@@ -298,6 +298,16 @@ RUN apt-get update -y && \
     rm -rf /var/tmp/packages_download && \
     rm -rf /var/lib/apt/lists/*
 RUN mkdir -p /etc/libibverbs.d''')
+
+    @x86_64
+    @ubuntu24
+    @docker
+    def test_prefix_ubuntu24(self):
+        """Download the real RDMA package when extracting to a prefix."""
+        recipe = str(ofed(prefix='/usr/local'))
+        self.assertIn('apt-get download', recipe)
+        self.assertIn('librdmacm1t64', recipe.split())
+        self.assertNotIn('librdmacm1', recipe.split())
 
     @aarch64
     @ubuntu
