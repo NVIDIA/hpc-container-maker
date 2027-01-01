@@ -91,6 +91,46 @@ ENV CPATH=/usr/local/pnetcdf/include:$CPATH \
 
     @ubuntu
     @docker
+    def test_git_repository_true(self):
+        """Build from the upstream development branch and bootstrap Autotools"""
+        recipe = str(pnetcdf(repository=True, annotate=True))
+        repository = 'https://github.com/Parallel-NetCDF/PnetCDF.git'
+        self.assertIn('git clone --depth=1 --recursive {} PnetCDF'.format(
+            repository), recipe)
+        for package in ['autoconf', 'automake', 'ca-certificates', 'git',
+                        'libtool']:
+            self.assertIn(package, recipe.split())
+        self.assertIn('cd /var/tmp/PnetCDF && \\\n    autoreconf -i', recipe)
+        self.assertLess(recipe.index('autoreconf -i'),
+                        recipe.index('./configure'))
+        self.assertIn('hpccm.pnetcdf.repository={}'.format(repository), recipe)
+        self.assertNotIn('hpccm.pnetcdf.version', recipe)
+        self.assertNotIn('tar.gz', recipe)
+        self.assertEqual(pnetcdf(repository=True).runtime(), pnetcdf().runtime())
+
+    @centos
+    @docker
+    def test_git_repository_value(self):
+        """Use a custom repository, branch and package list"""
+        recipe = str(pnetcdf(repository='https://example.com/fork.git',
+                             branch='dev', ospackages=['git']))
+        self.assertIn('git clone --depth=1 --branch dev --recursive '
+                      'https://example.com/fork.git fork', recipe)
+        self.assertIn('cd /var/tmp/fork', recipe)
+        self.assertNotIn('autoconf', recipe)
+
+    @ubuntu
+    @docker
+    def test_git_commit(self):
+        """Check out a pinned revision and its submodules before bootstrap"""
+        recipe = str(pnetcdf(repository=True, commit='99bbf7d', annotate=True))
+        self.assertNotIn('--depth=1', recipe)
+        self.assertIn('git checkout 99bbf7d && git submodule update --init '
+                      '--recursive', recipe)
+        self.assertIn('hpccm.pnetcdf.commit=99bbf7d', recipe)
+
+    @ubuntu
+    @docker
     def test_runtime(self):
         """Runtime"""
         p = pnetcdf()

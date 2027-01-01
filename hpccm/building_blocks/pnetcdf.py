@@ -22,6 +22,7 @@ from packaging.version import Version
 import posixpath
 
 import hpccm.config
+import hpccm.templates.downloader
 import hpccm.templates.envvars
 import hpccm.templates.ldconfig
 
@@ -32,7 +33,8 @@ from hpccm.common import linux_distro
 from hpccm.primitives.comment import comment
 from hpccm.toolchain import toolchain
 
-class pnetcdf(bb_base, hpccm.templates.envvars, hpccm.templates.ldconfig):
+class pnetcdf(bb_base, hpccm.templates.downloader, hpccm.templates.envvars,
+              hpccm.templates.ldconfig):
     """The `pnetcdf` building block downloads, configures, builds, and
     installs the
     [PnetCDF](http://cucis.ece.northwestern.edu/projects/PnetCDF/index.html)
@@ -41,8 +43,12 @@ class pnetcdf(bb_base, hpccm.templates.envvars, hpccm.templates.ldconfig):
     Args:
         annotate: Boolean flag to specify whether to include annotations
             (labels).  The default is False.
+        branch: Git branch to clone when `repository` is set.  If omitted,
+            use the repository's default branch.
         check: Boolean flag to specify whether the `make check` step
             should be performed.  The default is False.
+        commit: Git commit to check out when `repository` is set.  By
+            default the latest commit is used.
         configure_opts: List of options to pass to `configure`.  The
             default values are `--enable-shared`.
         disable_FEATURE: Flags to control disabling features when
@@ -62,9 +68,15 @@ class pnetcdf(bb_base, hpccm.templates.envvars, hpccm.templates.ldconfig):
             directory. The default value is False.
         ospackages: List of OS packages to install prior to configuring
             and building.  The default values are `file`, `m4`, `make`,
-            `perl`, `tar`, and `wget`.
+            `perl`, `tar`, and `wget`.  Git builds use `autoconf`, `automake`,
+            `ca-certificates`, `git`, and `libtool` in place of `tar` and `wget`.
         prefix: The top level install location.  The default value is
             `/usr/local/pnetcdf`.
+        repository: Set to True to build the latest development sources from
+            `https://github.com/Parallel-NetCDF/PnetCDF.git`, or specify a
+            Git repository URL.  Use a base image with sufficiently recent
+            [Autotools](https://github.com/Parallel-NetCDF/PnetCDF#build-pnetcdf-using-source-codes-of-this-development-repository).
+            By default the release specified by `version` is used.
         toolchain: The toolchain object.  A MPI compiler toolchain must be
             used.  The default is to use the standard MPI compiler wrappers,
             e.g., `CC=mpicc`, `CXX=mpicxx`, etc.
@@ -86,6 +98,10 @@ class pnetcdf(bb_base, hpccm.templates.envvars, hpccm.templates.ldconfig):
         ```
 
         ```python
+        pnetcdf(repository=True)
+        ```
+
+        ```python
         ompi = openmpi(...)
         pnetcdf(toolchain=ompi.toolchain, ...)
         ```
@@ -99,15 +115,22 @@ class pnetcdf(bb_base, hpccm.templates.envvars, hpccm.templates.ldconfig):
         self.__baseurl = kwargs.get('baseurl', 'https://parallel-netcdf.github.io/Release')
         self.__configure_opts = kwargs.pop('configure_opts',
                                            ['--enable-shared'])
-        self.__ospackages = kwargs.pop('ospackages', ['file', 'm4', 'make',
-                                                      'perl', 'tar', 'wget'])
+        default_packages = ['file', 'm4', 'make', 'perl']
+        if self.repository:
+            # Git checkouts need the GIO submodule and a generated configure.
+            default_packages.extend(['autoconf', 'automake', 'ca-certificates',
+                                     'git', 'libtool'])
+            kwargs.setdefault('recursive', True)
+            kwargs.setdefault('preconfigure', ['autoreconf -i'])
+        else:
+            default_packages.extend(['tar', 'wget'])
+        self.__ospackages = kwargs.pop('ospackages', default_packages)
         self.__prefix = kwargs.pop('prefix', '/usr/local/pnetcdf')
         self.__runtime_ospackages = [] # Filled in by __distro()
         self.__toolchain = kwargs.pop('toolchain',
                                       toolchain(CC='mpicc', CXX='mpicxx',
                                                 F77='mpif77', F90='mpif90',
                                                 FC='mpifort'))
-        self.__url = None # Filled in by __download()
         self.__version = kwargs.get('version', '1.12.1')
 
         # Set the Linux distribution specific parameters
@@ -115,6 +138,8 @@ class pnetcdf(bb_base, hpccm.templates.envvars, hpccm.templates.ldconfig):
 
         # Set the download specific parameters
         self.__download()
+        kwargs['repository'] = self.repository
+        kwargs['url'] = self.url
 
         # Set the environment variables
         self.environment_variables['CPATH'] = '{}:$CPATH'.format(
@@ -128,7 +153,7 @@ class pnetcdf(bb_base, hpccm.templates.envvars, hpccm.templates.ldconfig):
 
         # Setup build configuration
         self.__bb = generic_autotools(
-            annotations={'version': self.__version},
+            annotations={} if self.repository else {'version': self.__version},
             base_annotation=self.__class__.__name__,
             comment=False,
             configure_opts=self.__configure_opts,
@@ -142,11 +167,15 @@ class pnetcdf(bb_base, hpccm.templates.envvars, hpccm.templates.ldconfig):
             prefix=self.__prefix,
             runtime_environment=self.environment_variables,
             toolchain=self.__toolchain,
-            url=self.__url,
             **kwargs)
 
         # Container instructions
-        self += comment('PnetCDF version {}'.format(self.__version))
+        if self.repository:
+            ref = self.commit or self.branch
+            self += comment('PnetCDF {}'.format(self.repository) +
+                            (' {}'.format(ref) if ref else ''))
+        else:
+            self += comment('PnetCDF version {}'.format(self.__version))
         self += packages(ospackages=self.__ospackages)
         self += self.__bb
 
@@ -164,13 +193,18 @@ class pnetcdf(bb_base, hpccm.templates.envvars, hpccm.templates.ldconfig):
     def __download(self):
         """Set download source based on user parameters"""
 
+        if self.repository is True:
+            self.repository = 'https://github.com/Parallel-NetCDF/PnetCDF.git'
+        if self.repository:
+            return
+
         # Version 1.11.0 changed the package name
         if Version(self.__version) >= Version('1.11.0'):
             pkgname = 'pnetcdf'
         else:
             pkgname = 'parallel-netcdf'
         tarball = '{0}-{1}.tar.gz'.format(pkgname, self.__version)
-        self.__url = '{0}/{1}'.format(self.__baseurl, tarball)
+        self.url = '{0}/{1}'.format(self.__baseurl, tarball)
 
     def runtime(self, _from='0'):
         """Generate the set of instructions to install the runtime specific
